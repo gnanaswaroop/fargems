@@ -4,13 +4,14 @@ const assert = require('node:assert/strict');
 const L = require('../lib/logic.js');
 
 test('LAYER_KEYS lists every layer and each has a label', () => {
-  assert.deepEqual(L.LAYER_KEYS, ['air', 'sat', 'sky', 'met', 'star', 'grid', 'labels', 'radar']);
+  assert.deepEqual(L.LAYER_KEYS, ['air', 'sat', 'sky', 'met', 'star', 'map', 'grid', 'labels', 'radar']);
   for (const k of L.LAYER_KEYS) assert.ok(typeof L.LAYER_LABELS[k] === 'string' && L.LAYER_LABELS[k].length > 0, k);
 });
 
-test('defaultLayers turns everything on, and the radar off for reduced motion', () => {
+test('defaultLayers turns everything on except the street map, and the radar off for reduced motion', () => {
   const d = L.defaultLayers();
-  for (const k of L.LAYER_KEYS) assert.equal(d[k], true, k);
+  for (const k of L.LAYER_KEYS) assert.equal(d[k], k !== 'map', k);
+  assert.equal(d.map, false, 'the map fetches pictures from a map service, so it waits to be asked for');
   assert.equal(L.defaultLayers(true).radar, false);
   assert.equal(L.defaultLayers(true).air, true, 'reduced motion only affects the radar');
 });
