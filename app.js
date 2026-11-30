@@ -329,6 +329,46 @@ function computePath(o, now) {
   return pts.length > 1 ? pts : null;
 }
 
+/* ---------- street map under the radar ---------- */
+// The map tiles round you are put in one picture; the radar then looks each of its pixels up in it (lib/radarmap.js has the maths).
+const radarMap = { key: '', tiles: 0, bad: 0, canvas: null, src: null, srcAt: -1, mpp: 1, cxp: 0, cyp: 0, warp: null, warpKey: '' };
+function mapEnsure() {
+  const RM = window.FarGemsRadarMap;
+  if (!RM || !state.loc) return false;
+  const z = RM.mapZoom(state.loc.lat), key = z + '|' + state.loc.lat.toFixed(3) + '|' + state.loc.lon.toFixed(3);
+  if (radarMap.key === key) return true;
+  Object.assign(radarMap, { key, tiles: 0, bad: 0, src: null, srcAt: -1, warp: null, warpKey: '' });
+  const { tiles, centre } = RM.tilesAround(state.loc.lat, state.loc.lon, z), ox = (Math.floor(centre.x / RM.TILE) - RM.RING) * RM.TILE, oy = (Math.floor(centre.y / RM.TILE) - RM.RING) * RM.TILE;
+  const K = RM.TILE_SCALE, N = RM.TILE * (2 * RM.RING + 1) * K, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d', { willReadFrequently: true });
+  radarMap.canvas = cv; radarMap.mpp = RM.metresPerPx(state.loc.lat, z) / K; radarMap.cxp = (centre.x - ox) * K; radarMap.cyp = (centre.y - oy) * K;
+  for (const t of tiles) {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { if (radarMap.key !== key) return; c.drawImage(im, (t.left - ox) * K, (t.top - oy) * K, RM.TILE * K, RM.TILE * K); radarMap.tiles++; state.dirty = true; };
+    im.onerror = () => { if (radarMap.key === key) radarMap.bad++; };
+    im.src = t.url;
+  }
+  return true;
+}
+// The map as the radar sees it: a small picture, one pixel per MAP_STEP radar pixels, kept until the radar moves or turns.
+const MAP_STEP = 1;
+function mapWarp(W, cx, cy, R, rot, sgn) {
+  const RM = window.FarGemsRadarMap;
+  if (!radarMap.tiles) return null;
+  const k = [W, Math.round(cx), Math.round(cy), Math.round(R), Math.round(rot * 2), sgn, radarMap.tiles, radarMap.key].join('|');
+  if (radarMap.warpKey === k) return radarMap.warp;
+  if (radarMap.srcAt !== radarMap.tiles) { try { radarMap.src = radarMap.canvas.getContext('2d').getImageData(0, 0, radarMap.canvas.width, radarMap.canvas.height).data; radarMap.srcAt = radarMap.tiles; } catch { radarMap.bad = 99; return null; } }
+  const n = Math.ceil(W / MAP_STEP), SZ = radarMap.canvas.width, src = radarMap.src, img = new ImageData(n, n), out = img.data;
+  for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
+    const p = RM.pixelToSky(gx * MAP_STEP + MAP_STEP / 2 - cx, gy * MAP_STEP + MAP_STEP / 2 - cy, R, rot, sgn); if (!p) continue;
+    const g = RM.groundOffsetKm(p.az, p.el); if (!g) continue;
+    const px = Math.round(radarMap.cxp + g.east * 1000 / radarMap.mpp), py = Math.round(radarMap.cyp - g.north * 1000 / radarMap.mpp);
+    if (px < 0 || py < 0 || px >= SZ || py >= SZ) continue;
+    const s = (py * SZ + px) * 4, d = (gy * n + gx) * 4; out[d] = src[s]; out[d + 1] = src[s + 1]; out[d + 2] = src[s + 2]; out[d + 3] = src[s + 3];
+  }
+  const cv = document.createElement('canvas'); cv.width = cv.height = n; cv.getContext('2d').putImageData(img, 0, 0);
+  radarMap.warp = cv; radarMap.warpKey = k; return cv;
+}
+
 /* ---------- drawing ---------- */
 function draw() {
   state.dirty = false;
@@ -351,12 +391,22 @@ function draw() {
   g.addColorStop(0, 'rgb(6,10,24)');
   g.addColorStop(1, 'rgb(14,22,44)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+  // The street map, when asked for: the ground round you, so a plane or a satellite can be placed by what it is over.
+  let mapShown = false;
+  if (state.filters.map && mapEnsure()) {
+    const wm = mapWarp(W, cx, cy, R, rot, sgn);
+    if (wm) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip(); ctx.globalAlpha = 0.6; ctx.drawImage(wm, 0, 0, wm.width * MAP_STEP, wm.height * MAP_STEP); ctx.restore(); mapShown = true; }
+  }
   ctx.strokeStyle = 'rgba(130,160,210,.55)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
   ctx.strokeStyle = look.grid; ctx.lineWidth = 1;
   if (state.filters.grid) for (const el of [0, 30, 60]) { ctx.beginPath(); ctx.arc(cx, cy, (90 - el) / 90 * R, 0, 7); ctx.stroke(); }
   ctx.font = '11px system-ui'; ctx.fillStyle = look.ring; ctx.textAlign = 'left';
   const haloText = (text, x, y) => { ctx.lineJoin = 'round'; ctx.lineWidth = look.haloWidth; ctx.strokeStyle = look.halo; ctx.strokeText(text, x, y); ctx.fillText(text, x, y); };
   const fixed = []; // text already on the dial, which object names keep clear of
+  if (mapShown) { // you are in the middle of the map; the map's licence asks for its credit to be shown
+    ctx.save(); ctx.fillStyle = '#5ad1e6'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.font = '10px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = look.ring; haloText(window.FarGemsRadarMap.ATTRIBUTION, 6, W - 6); ctx.font = '11px system-ui';
+  }
   if (state.filters.grid) {
     haloText('30°', cx + 3, cy - (60 / 90) * R + 12); haloText('60°', cx + 3, cy - (30 / 90) * R + 12);
     fixed.push({ x0: cx + 2, x1: cx + 26, y0: cy - (60 / 90) * R + 2, y1: cy - (60 / 90) * R + 15 }, { x0: cx + 2, x1: cx + 26, y0: cy - (30 / 90) * R + 2, y1: cy - (30 / 90) * R + 15 });

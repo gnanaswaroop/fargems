@@ -2320,3 +2320,37 @@ test('AR: a satellite in view is drawn with the satellite emoji, solid, and glow
     assert.ok(g.every((x) => x.fill === '#ffffff' && /Emoji/.test(x.font) && x.blur > 0), JSON.stringify(g));
   } finally { await context.close(); }
 });
+
+test('radar map: off until asked for, then the map tiles round you are drawn under the radar with the credit', { skip }, async () => {
+  const tileUrls = [];
+  const run = async (layers) => {
+    const { page, context } = await iphone({ storage: { ...SAVED, ...(layers ? { 'fg.layers': JSON.stringify(layers) } : {}) } });
+    await context.route('https://tile.openstreetmap.org/**', async (r) => {
+      tileUrls.push(r.request().url());
+      // a solid red 256 by 256 picture, made by the page itself
+      const b64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#c80000'; x.fillRect(0, 0, 256, 256); return c.toDataURL('image/png').split(',')[1]; });
+      r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(b64, 'base64') });
+    });
+    await context.route('https://cdn.jsdelivr.net/**', (r) => r.abort());
+    await page.goto(base + '/viewer.html?fgtest=1');
+    await page.evaluate(FAKE_SKY); await sleep(900);
+    return { page, context };
+  };
+  // Off: nothing is asked of the map service.
+  const off = await run(null);
+  try { assert.equal(tileUrls.length, 0, 'no map pictures fetched while the layer is off'); } finally { await off.context.close(); }
+  // On: 25 tiles, and the radar shows them (red here) inside its circle but not outside it.
+  const on = await run({ map: true });
+  try {
+    await sleep(800);
+    assert.equal(tileUrls.length, 25, '5 by 5 tiles round the place: ' + tileUrls.join(' '));
+    assert.ok(tileUrls.every((u) => /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(u)));
+    const px = await on.page.evaluate(() => {
+      const cv = document.querySelector('#sky'), c = cv.getContext('2d'), s = cv.width / 2;
+      const at = (dx, dy) => Array.from(c.getImageData(Math.round(s + dx), Math.round(s + dy), 1, 1).data);
+      return { inside: at(s * 0.5, s * 0.12), outside: at(s * 0.97, s * 0.97) };
+    });
+    assert.ok(px.inside[0] > px.inside[1] + 60, 'the map is drawn inside the radar: ' + px.inside);
+    assert.ok(!(px.outside[0] > px.outside[1] + 60), 'and not outside it: ' + px.outside);
+  } finally { await on.context.close(); }
+});
