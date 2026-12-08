@@ -71,7 +71,7 @@ test('the map is drawn at the height of the flight you are looking at, so that f
   assert.ok(M.mapZoom(17.4435, M.rangeKm(3)) > M.mapZoom(17.4435, M.rangeKm(11)), 'a lower flight gives a more zoomed in map');
 });
 
-test('a Map button right under the radar turns the street map on and off, and remembers the choice', () => {
+test('a Map button right under the radar turns the street map on and off', () => {
   const v = read('viewer.html'), app = read('app.js');
   assert.match(v, /<button id="mapBtn" class="btn" type="button" aria-pressed="false" aria-label="Street map under the radar"[^>]*>Map<\/button>/);
   assert.ok(v.indexOf('id="arBtn"') < v.indexOf('id="mapBtn"') && v.indexOf('id="mapBtn"') < v.indexOf('id="legendBtn"') && v.indexOf('id="legendBtn"') < v.indexOf('id="status"'), 'in the bar under the radar');

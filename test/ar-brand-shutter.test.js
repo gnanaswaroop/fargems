@@ -88,5 +88,12 @@ test('the camera button is a round shutter in the bottom controls, with Align on
   assert.match(css, /\.ar-shutter \{[^}]*width: 64px; height: 64px;[^}]*border-radius: 50%;/);
   assert.match(css, /\.ar-detail \{ position: relative;/, 'the card is part of the column, not placed on its own, and its close cross belongs to the card and not to the column');
   assert.doesNotMatch(css, /\.ar-tools \{/);
-  assert.match(css, /\.ar-alignbar \{[^}]*right: 68px;/, 'the line-up note no longer leaves room for a column of buttons');
+});
+
+test('the line-up panel (Reset, Snap, Done) is in the bottom column above the shutter, so one thumb reaches it', () => {
+  const v = read('viewer.html'), css = read('style.css');
+  assert.ok(v.indexOf('<div class="ar-bottom">') < v.indexOf('id="arAlignBar"') && v.indexOf('id="arAlignBar"') < v.indexOf('class="ar-controls"'), 'in the bottom column, above Align and the shutter');
+  assert.doesNotMatch(css, /\.ar-alignbar \{[^}]*top: calc/, 'no longer pinned to the top of the screen');
+  assert.match(v, /<button id="arAlignReset"[^>]*>Reset<\/button> <button id="arAlignSnap"[^>]*>Snap<\/button> <button id="arAlignDone"/, 'Reset, Snap, Done in that order');
+  assert.match(css, /\.ar-alignbar \.acts \.btn \{ flex: 1 1 0; min-height: 48px;/, 'big enough to tap');
 });

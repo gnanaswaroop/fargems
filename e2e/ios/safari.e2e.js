@@ -766,7 +766,7 @@ test('AR: dragging in line-up mode corrects the heading, keeps it, and the radar
     const pickBefore = await page.evaluate(() => __fg.state.sel); // the Moon is at the crosshair, so holding there has already picked it
     await page.evaluate(() => { __fg.state.sel = null; });
     const box = await page.locator('#arCanvas').boundingBox();
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const x = box.x + box.width / 2, y = box.y + box.height * 0.3; // above the line-up panel and the card, which sit at the bottom
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y, { steps: 6 }); await page.mouse.up();
     const off = await page.evaluate(() => __fg.state.arOffset);
     assert.ok(off.h < -1 && off.h > -15, 'dragging right lowers the heading: ' + JSON.stringify(off));
@@ -2324,7 +2324,7 @@ test('AR: a satellite in view is drawn with the satellite emoji, solid, and glow
 test('radar map: off until asked for, then the map tiles round you are drawn under the radar with the credit', { skip }, async () => {
   const tileUrls = [];
   const run = async (layers) => {
-    const { page, context } = await iphone({ storage: { ...SAVED, ...(layers ? { 'fg.layers': JSON.stringify(layers) } : {}) } });
+    const { page, context } = await iphone({ storage: SAVED });
     await context.route('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**', async (r) => {
       tileUrls.push(r.request().url());
       // a solid red 256 by 256 picture, made by the page itself
@@ -2333,6 +2333,7 @@ test('radar map: off until asked for, then the map tiles round you are drawn und
     });
     await context.route('https://cdn.jsdelivr.net/**', (r) => r.abort());
     await page.goto(base + '/viewer.html?fgtest=1');
+    if (layers) { await page.waitForSelector('#mapBtn'); await page.tap('#mapBtn'); }
     await page.evaluate(FAKE_SKY); await sleep(900);
     return { page, context };
   };
@@ -2357,7 +2358,7 @@ test('radar map: off until asked for, then the map tiles round you are drawn und
 
 test('radar map: with flights in the sky the map is still drawn, set to the height of the flight you are looking at, and zoomed in more for a low one', { skip }, async () => {
   const urls = [];
-  const { page, context } = await iphone({ storage: { ...SAVED, 'fg.layers': JSON.stringify({ map: true }) } });
+  const { page, context } = await iphone({ storage: SAVED });
   try {
     await context.route('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**', async (r) => {
       urls.push(r.request().url());
@@ -2371,6 +2372,7 @@ test('radar map: with flights in the sky the map is still drawn, set to the heig
     });
     await liveSky(page, context);
     await page.waitForFunction(() => __fg.state.objs.some((o) => o.kind === 'air'), null, { timeout: 20000 });
+    await page.tap('#mapBtn');
     await sleep(1500);
     const said = await page.evaluate(() => window.__said.slice(-1)[0]);
     assert.match(said, /^Map set to (KNOWN1|MLAT01)'s height$/, 'lined up for the nearest flight on the radar (both are at 8000 ft): ' + said);
@@ -2381,7 +2383,7 @@ test('radar map: with flights in the sky the map is still drawn, set to the heig
   } finally { await context.close(); }
 });
 
-test('radar map: the Map button under the radar turns the map on and off and remembers it', { skip }, async () => {
+test('radar map: the Map button under the radar turns the map on and off for the visit, and the map is off on the next visit', { skip }, async () => {
   const urls = [];
   const { page, context } = await iphone({ storage: SAVED });
   try {
@@ -2393,9 +2395,11 @@ test('radar map: the Map button under the radar turns the map on and off and rem
     await page.tap('#mapBtn');
     await page.waitForFunction(() => document.querySelector('#mapBtn').getAttribute('aria-pressed') === 'true');
     await sleep(800); assert.ok(urls.length >= 25, 'map pictures asked for once it is on: ' + urls.length);
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fg.layers')).map), true, 'remembered');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fg.layers')).map), true, 'the choice for this visit is recorded');
     await page.reload(); await page.waitForSelector('#mapBtn');
-    assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'true', 'still on after a reload');
+    assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'false', 'off again after a reload: the map never starts on');
+    await page.tap('#mapBtn');
+    assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'true', 'on again for this visit');
     await page.tap('#mapBtn');
     assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'false');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fg.layers')).map), false);
