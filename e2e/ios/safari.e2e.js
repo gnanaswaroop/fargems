@@ -918,8 +918,8 @@ test('legend: a closed key explains every symbol, including the meteor shower pl
     await page.click('#legend summary');
     assert.equal(await page.isVisible('#legend .legend-list'), true);
     const text = await page.innerText('#legend');
-    for (const word of [/straight above you/, /edge is the horizon/, /Aircraft/, /Satellite/, /space station/, /The Sun/, /The Moon/, /planet/, /bright star/, /Leonids/, /radiant/, /object you picked/, /dashed line/]) assert.match(text, word);
-    assert.equal((await page.$$('#legend .legend-list li')).length, 10);
+    for (const word of [/straight above you/, /edge is the horizon/, /Aircraft/, /Helicopter/, /Satellite/, /space station/, /The Sun/, /The Moon/, /planet/, /bright star/, /Leonids/, /radiant/, /object you picked/, /dashed line/]) assert.match(text, word);
+    assert.equal((await page.$$('#legend .legend-list li')).length, 11);
     assert.equal(await page.$$eval('#legend svg, #legend .sym', (els) => els.every((e) => e.getAttribute('aria-hidden') === 'true' || e.closest('[aria-hidden="true"]'))), true, 'the pictures are hidden from screen readers, the words carry the meaning');
   } finally { await context.close(); }
 });
@@ -2325,7 +2325,7 @@ test('radar map: off until asked for, then the map tiles round you are drawn und
   const tileUrls = [];
   const run = async (layers) => {
     const { page, context } = await iphone({ storage: { ...SAVED, ...(layers ? { 'fg.layers': JSON.stringify(layers) } : {}) } });
-    await context.route('https://tile.openstreetmap.org/**', async (r) => {
+    await context.route('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**', async (r) => {
       tileUrls.push(r.request().url());
       // a solid red 256 by 256 picture, made by the page itself
       const b64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#c80000'; x.fillRect(0, 0, 256, 256); return c.toDataURL('image/png').split(',')[1]; });
@@ -2343,8 +2343,8 @@ test('radar map: off until asked for, then the map tiles round you are drawn und
   const on = await run({ map: true });
   try {
     await sleep(800);
-    assert.equal(tileUrls.length, 25, '5 by 5 tiles round the place: ' + tileUrls.join(' '));
-    assert.ok(tileUrls.every((u) => /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(u)));
+    assert.ok(tileUrls.length >= 25 && tileUrls.length % 25 === 0, 'blocks of 5 by 5 tiles round the place (another block if the zoom changes for a flight): ' + tileUrls.length);
+    assert.ok(tileUrls.every((u) => /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d+\/\d+\/\d+$/.test(u)));
     const px = await on.page.evaluate(() => {
       const cv = document.querySelector('#sky'), c = cv.getContext('2d'), s = cv.width / 2;
       const at = (dx, dy) => Array.from(c.getImageData(Math.round(s + dx), Math.round(s + dy), 1, 1).data);
@@ -2353,4 +2353,98 @@ test('radar map: off until asked for, then the map tiles round you are drawn und
     assert.ok(px.inside[0] > px.inside[1] + 60, 'the map is drawn inside the radar: ' + px.inside);
     assert.ok(!(px.outside[0] > px.outside[1] + 60), 'and not outside it: ' + px.outside);
   } finally { await on.context.close(); }
+});
+
+test('radar map: with flights in the sky the map is still drawn, set to the height of the flight you are looking at, and zoomed in more for a low one', { skip }, async () => {
+  const urls = [];
+  const { page, context } = await iphone({ storage: { ...SAVED, 'fg.layers': JSON.stringify({ map: true }) } });
+  try {
+    await context.route('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**', async (r) => {
+      urls.push(r.request().url());
+      const b64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#c80000'; x.fillRect(0, 0, 256, 256); return c.toDataURL('image/png').split(',')[1]; });
+      r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(b64, 'base64') });
+    });
+    await page.addInitScript(() => {
+      window.__said = [];
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (/^Map set to/.test(t)) window.__said.push(t); return orig.call(this, t, ...a); };
+    });
+    await liveSky(page, context);
+    await page.waitForFunction(() => __fg.state.objs.some((o) => o.kind === 'air'), null, { timeout: 20000 });
+    await sleep(1500);
+    const said = await page.evaluate(() => window.__said.slice(-1)[0]);
+    assert.match(said, /^Map set to (KNOWN1|MLAT01)'s height$/, 'lined up for the nearest flight on the radar (both are at 8000 ft): ' + said);
+    const zooms = urls.map((u) => Number(u.split('/tile/')[1].split('/')[0]));
+    assert.ok(zooms.length >= 25 && zooms[zooms.length - 1] >= 12, 'a low flight gives a close in map in the end (zoom 12 or more; the first block, before any flight is known, is wider): ' + [...new Set(zooms)]);
+    const px = await page.evaluate(() => { const cv = document.querySelector('#sky'), c = cv.getContext('2d'), s = cv.width / 2; return Array.from(c.getImageData(Math.round(s + s * 0.3), Math.round(s + s * 0.3), 1, 1).data); });
+    assert.ok(px[0] > px[1] + 40, 'the map is still drawn with flights on the radar: ' + px);
+  } finally { await context.close(); }
+});
+
+test('radar map: the Map button under the radar turns the map on and off and remembers it', { skip }, async () => {
+  const urls = [];
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    await context.route('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/**', (r) => { urls.push(r.request().url()); r.abort(); });
+    await page.goto(base + '/viewer.html?fgtest=1');
+    await page.waitForSelector('#mapBtn');
+    assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'false');
+    await sleep(600); assert.equal(urls.length, 0, 'no map pictures while it is off');
+    await page.tap('#mapBtn');
+    await page.waitForFunction(() => document.querySelector('#mapBtn').getAttribute('aria-pressed') === 'true');
+    await sleep(800); assert.ok(urls.length >= 25, 'map pictures asked for once it is on: ' + urls.length);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fg.layers')).map), true, 'remembered');
+    await page.reload(); await page.waitForSelector('#mapBtn');
+    assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'true', 'still on after a reload');
+    await page.tap('#mapBtn');
+    assert.equal(await page.getAttribute('#mapBtn', 'aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fg.layers')).map), false);
+  } finally { await context.close(); }
+});
+
+test('helicopters: a helicopter is called a Helicopter in the nearby list with its own icon, and a plane is still an Aircraft', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    const body = { ac: [
+      { hex: 'k1', flight: 'KNOWN1 ', lat: 17.4885, lon: 78.3772, alt_baro: 8000, gs: 300, track: 90, baro_rate: 0, t: 'A320' },
+      { hex: 'h1', flight: 'HELI01 ', lat: 17.4635, lon: 78.3572, alt_baro: 2500, gs: 90, track: 45, baro_rate: 0, t: 'EC35', category: 'A7' },
+    ] };
+    await context.route('**/api.adsb.lol/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) }));
+    await page.goto(base + '/viewer.html?fgtest=1');
+    await page.waitForFunction(() => window.__fg && __fg.state.objs.filter((o) => o.kind === 'air').length === 2, null, { timeout: 20000 });
+    await page.waitForFunction(() => /HELI01/.test(document.querySelector('#nearbyList').textContent) && /KNOWN1/.test(document.querySelector('#nearbyList').textContent), null, { timeout: 20000 });
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#nearbyList li')].map((li) => ({ text: li.textContent, type: li.querySelector('.nearby-row').dataset.type, icon: (li.querySelector('.ico svg') || {}).innerHTML || '' })));
+    const heli = rows.find((r) => /HELI01/.test(r.text)), plane = rows.find((r) => /KNOWN1/.test(r.text));
+    assert.ok(heli && plane, 'both are listed: ' + JSON.stringify(rows.map((r) => r.text.slice(0, 40))));
+    assert.equal(heli.type, 'heli'); assert.equal(plane.type, 'air');
+    assert.match(heli.text, /Helicopter/); assert.doesNotMatch(heli.text, /Aircraft/);
+    assert.match(plane.text, /Aircraft/);
+    assert.ok(heli.icon && plane.icon && heli.icon !== plane.icon, 'a different icon');
+    assert.ok(heli.icon.includes('circle'), 'a rotor circle');
+  } finally { await context.close(); }
+});
+
+test('camera view: the stars you see on the radar are drawn in the camera view too, and the Stars layer turns them off', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    // count the star dots the camera view draws (its dot colour is the star colour)
+    await page.addInitScript(() => {
+      window.__starDots = 0;
+      const fill = CanvasRenderingContext2D.prototype.fill;
+      CanvasRenderingContext2D.prototype.fill = function (...a) { if (this.fillStyle === '#dfe6f2') window.__starDots++; return fill.apply(this, a); };
+    });
+    await liveSky(page, context);
+    await page.waitForFunction(() => __fg.state.objs.some((o) => o.name === 'KNOWN1'), null, { timeout: 20000 });
+    await page.evaluate(() => { __fg.state.declination = 0; __fg.state.ori.declination = 0; __fg.state.arOffset = { h: 0, p: 0 }; });
+    const az = await page.evaluate(() => __fg.state.objs.find((o) => o.name === 'KNOWN1').az);
+    await openArWithRetry(page);
+    for (let i = 0; i < 40; i++) { await page.evaluate((h) => { const e = new Event('deviceorientation'); e.webkitCompassHeading = h; e.alpha = 0; e.beta = 90; e.gamma = 0; e.absolute = false; window.dispatchEvent(e); }, az); await sleep(20); }
+    await page.evaluate(() => { __fg.state.filters.star = true; __fg.state.dirty = true; window.__starDots = 0; });
+    await sleep(600);
+    const withStars = await page.evaluate(() => window.__starDots);
+    assert.ok(withStars > 0, 'stars are drawn in the camera view with the Stars layer on: ' + withStars);
+    await page.evaluate(() => { __fg.state.filters.star = false; __fg.state.dirty = true; window.__starDots = 0; });
+    await sleep(600);
+    assert.equal(await page.evaluate(() => window.__starDots), 0, 'no stars once the Stars layer is off');
+  } finally { await context.close(); }
 });

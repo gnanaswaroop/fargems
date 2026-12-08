@@ -225,8 +225,8 @@
 
       let selOff = null;
       for (const ob of objects) {
-        const air = ob.kind === 'air', sat = ob.kind === 'sat', body = ob.kind === 'body';
-        if (!(air && F.air) && !(sat && F.sat && (ob.visible || ob.sunlit)) && !(body && F.sky)) continue;
+        const air = ob.kind === 'air', sat = ob.kind === 'sat', body = ob.kind === 'body', star = ob.kind === 'star';
+        if (!(air && F.air) && !(sat && F.sat && (ob.visible || ob.sunlit)) && !(body && F.sky) && !(star && F.star)) continue;
         if (ob.el < -1) continue;
         const p = AR.projectToScreen(ob, cam, view);
         const isSel = ob.id === sel;
@@ -252,6 +252,9 @@
           const tilt = lat == null ? 0 : -AR.parallacticAngle(ob.az, ob.el, lat) * Math.PI / 180;
           ctx.shadowBlur = 0;
           root.FarGemsMoon.draw(ctx, 0, 0, 16, ob.phase, limb, tilt);
+        } else if (star) { // a small grey dot, as on the radar; its name is shown only when it is picked, so the sky is not crowded with labels
+          ctx.fillStyle = '#dfe6f2'; ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 3;
+          ctx.beginPath(); ctx.arc(0, 0, isSel ? 4.5 : 3, 0, 7); ctx.fill();
         } else {
           const big = ob.name === 'Sun' || ob.name === 'Moon';
           ctx.fillStyle = ob.color || '#ffd86b'; ctx.shadowColor = ob.color || '#ffd86b'; ctx.shadowBlur = 10;
@@ -263,7 +266,7 @@
           ctx.beginPath(); ctx.arc(p.x, p.y, AR.RING_R, 0, 7); ctx.stroke(); ctx.restore();
           if (inline) selDraw = { ob, p };
         }
-        if (!hide && (F.labels || isSel) && !(isSel && inline)) { const gap = ob.name === 'Moon' ? 24 : 18; label(ob.name, p.x + gap, Math.max(14, Math.min(H - 14, p.y - 14)), air ? '#ffd9a0' : '#fff', W, 2 * gap); }
+        if (!hide && ((F.labels && !star) || isSel) && !(isSel && inline)) { const gap = ob.name === 'Moon' ? 24 : 18; label(ob.name, p.x + gap, Math.max(14, Math.min(H - 14, p.y - 14)), air ? '#ffd9a0' : '#fff', W, 2 * gap); }
         items.push({ id: ob.id, x: p.x, y: p.y, r: 30 });
       }
 

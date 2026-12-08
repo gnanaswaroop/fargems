@@ -45,11 +45,11 @@ test('the key explains the radar: centre and edge, every symbol, and the meteor 
   const legend = v.match(/<details id="legend" class="card legend">([\s\S]*?)<\/details>/)[1];
   assert.match(legend, /<summary>What do the symbols mean\?<\/summary>/);
   const text = legend.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x[0-9A-F]+;/gi, ' ').replace(/\s+/g, ' ');
-  for (const w of ['middle of the radar is straight above you', 'edge is the horizon', '30° and 60°', 'Aircraft', 'Satellite', 'space station', 'The Sun', 'The Moon', 'A planet', 'A bright star', 'Leonids', 'radiant', 'the object you picked', 'dashed line']) assert.ok(text.includes(w), w);
-  assert.equal((legend.match(/<li>/g) || []).length, 10);
+  for (const w of ['middle of the radar is straight above you', 'edge is the horizon', '30° and 60°', 'Aircraft', 'Helicopter', 'Satellite', 'space station', 'The Sun', 'The Moon', 'A planet', 'A bright star', 'Leonids', 'radiant', 'the object you picked', 'dashed line']) assert.ok(text.includes(w), w);
+  assert.equal((legend.match(/<li>/g) || []).length, 11);
   assert.ok(!/<details id="legend"[^>]*\bopen\b/.test(v), 'closed until asked');
   // Every picture in the key is decoration: the words carry the meaning.
-  assert.ok((legend.match(/class="sym[^"]*" aria-hidden="true"/g) || []).length === 10);
+  assert.ok((legend.match(/class="sym[^"]*" aria-hidden="true"/g) || []).length === 11);
   assert.ok(v.indexOf('id="passes"') < v.indexOf('id="legend"'), 'the key comes after the details and passes');
 });
 
