@@ -329,38 +329,58 @@ function computePath(o, now) {
   return pts.length > 1 ? pts : null;
 }
 
+// A helicopter seen from above, nose to the right before rotating by ang (direction of travel, radians): body, tail boom with a
+// tail rotor, and the main rotor as a circle with two crossed blades. s is the rotor radius in pixels.
+function drawHeli(ctx, x, y, s, ang, col) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.ellipse(0.1 * s, 0, 0.6 * s, 0.38 * s, 0, 0, 7); ctx.fill();
+  ctx.lineWidth = Math.max(1.4, s * 0.16); ctx.beginPath(); ctx.moveTo(-0.5 * s, 0); ctx.lineTo(-1.25 * s, 0); ctx.moveTo(-1.25 * s, -0.3 * s); ctx.lineTo(-1.25 * s, 0.3 * s); ctx.stroke();
+  ctx.lineWidth = Math.max(1, s * 0.11); ctx.beginPath(); ctx.arc(0, 0, s, 0, 7); ctx.stroke();
+  ctx.lineWidth = Math.max(1.4, s * 0.17); ctx.beginPath(); ctx.moveTo(-0.7 * s, -0.7 * s); ctx.lineTo(0.7 * s, 0.7 * s); ctx.moveTo(-0.7 * s, 0.7 * s); ctx.lineTo(0.7 * s, -0.7 * s); ctx.stroke();
+  ctx.restore();
+}
+
 /* ---------- street map under the radar ---------- */
+function syncMapBtn() { const b = $('#mapBtn'); if (b) { b.setAttribute('aria-pressed', state.filters.map ? 'true' : 'false'); b.classList.toggle('on', !!state.filters.map); } }
 // The map tiles round you are put in one picture; the radar then looks each of its pixels up in it (lib/radarmap.js has the maths).
+// radarMap is the map on show. A map for a new zoom (another flight is picked) is built beside it in mapNext and takes over once its pictures are in, so the radar never goes blank.
 const radarMap = { key: '', tiles: 0, bad: 0, canvas: null, src: null, srcAt: -1, mpp: 1, cxp: 0, cyp: 0, warp: null, warpKey: '' };
-function mapEnsure() {
+let mapNext = null;
+function mapEnsure(hKm) {
   const RM = window.FarGemsRadarMap;
   if (!RM || !state.loc) return false;
-  const z = RM.mapZoom(state.loc.lat), key = z + '|' + state.loc.lat.toFixed(3) + '|' + state.loc.lon.toFixed(3);
-  if (radarMap.key === key) return true;
-  Object.assign(radarMap, { key, tiles: 0, bad: 0, src: null, srcAt: -1, warp: null, warpKey: '' });
+  const z = RM.mapZoom(state.loc.lat, RM.rangeKm(hKm)), key = z + '|' + state.loc.lat.toFixed(3) + '|' + state.loc.lon.toFixed(3);
+  if (radarMap.key === key || (mapNext && mapNext.key === key)) return true;
+  const nx = mapNext = { key, tiles: 0, bad: 0, total: 0, canvas: null, mpp: 1, cxp: 0, cyp: 0 };
   const { tiles, centre } = RM.tilesAround(state.loc.lat, state.loc.lon, z), ox = (Math.floor(centre.x / RM.TILE) - RM.RING) * RM.TILE, oy = (Math.floor(centre.y / RM.TILE) - RM.RING) * RM.TILE;
   const K = RM.TILE_SCALE, N = RM.TILE * (2 * RM.RING + 1) * K, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d', { willReadFrequently: true });
-  radarMap.canvas = cv; radarMap.mpp = RM.metresPerPx(state.loc.lat, z) / K; radarMap.cxp = (centre.x - ox) * K; radarMap.cyp = (centre.y - oy) * K;
+  Object.assign(nx, { canvas: cv, total: tiles.length, mpp: RM.metresPerPx(state.loc.lat, z) / K, cxp: (centre.x - ox) * K, cyp: (centre.y - oy) * K });
   for (const t of tiles) {
     const im = new Image(); im.crossOrigin = 'anonymous';
-    im.onload = () => { if (radarMap.key !== key) return; c.drawImage(im, (t.left - ox) * K, (t.top - oy) * K, RM.TILE * K, RM.TILE * K); radarMap.tiles++; state.dirty = true; };
-    im.onerror = () => { if (radarMap.key === key) radarMap.bad++; };
+    im.onload = () => {
+      c.drawImage(im, (t.left - ox) * K, (t.top - oy) * K, RM.TILE * K, RM.TILE * K); nx.tiles++;
+      // the first map ever shown fills in as its pictures arrive; a replacement waits until all of its pictures are in
+      if (radarMap.canvas === cv) radarMap.tiles = nx.tiles;
+      else if ((!radarMap.tiles && mapNext === nx) || nx.tiles >= nx.total) { if (mapNext === nx) { Object.assign(radarMap, { key, tiles: nx.tiles, canvas: cv, mpp: nx.mpp, cxp: nx.cxp, cyp: nx.cyp, src: null, srcAt: -1, warp: null, warpKey: '' }); mapNext = null; } }
+      state.dirty = true;
+    };
+    im.onerror = () => { nx.bad++; };
     im.src = t.url;
   }
   return true;
 }
 // The map as the radar sees it: a small picture, one pixel per MAP_STEP radar pixels, kept until the radar moves or turns.
 const MAP_STEP = 1;
-function mapWarp(W, cx, cy, R, rot, sgn) {
+function mapWarp(W, cx, cy, R, rot, sgn, hKm) {
   const RM = window.FarGemsRadarMap;
   if (!radarMap.tiles) return null;
-  const k = [W, Math.round(cx), Math.round(cy), Math.round(R), Math.round(rot * 2), sgn, radarMap.tiles, radarMap.key].join('|');
+  const k = [W, Math.round(cx), Math.round(cy), Math.round(R), Math.round(rot * 2), sgn, hKm, radarMap.tiles, radarMap.key].join('|');
   if (radarMap.warpKey === k) return radarMap.warp;
   if (radarMap.srcAt !== radarMap.tiles) { try { radarMap.src = radarMap.canvas.getContext('2d').getImageData(0, 0, radarMap.canvas.width, radarMap.canvas.height).data; radarMap.srcAt = radarMap.tiles; } catch { radarMap.bad = 99; return null; } }
   const n = Math.ceil(W / MAP_STEP), SZ = radarMap.canvas.width, src = radarMap.src, img = new ImageData(n, n), out = img.data;
   for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
     const p = RM.pixelToSky(gx * MAP_STEP + MAP_STEP / 2 - cx, gy * MAP_STEP + MAP_STEP / 2 - cy, R, rot, sgn); if (!p) continue;
-    const g = RM.groundOffsetKm(p.az, p.el); if (!g) continue;
+    const g = RM.groundOffsetKm(p.az, p.el, hKm); if (!g) continue;
     const px = Math.round(radarMap.cxp + g.east * 1000 / radarMap.mpp), py = Math.round(radarMap.cyp - g.north * 1000 / radarMap.mpp);
     if (px < 0 || py < 0 || px >= SZ || py >= SZ) continue;
     const s = (py * SZ + px) * 4, d = (gy * n + gx) * 4; out[d] = src[s]; out[d + 1] = src[s + 1]; out[d + 2] = src[s + 2]; out[d + 3] = src[s + 3];
@@ -392,9 +412,12 @@ function draw() {
   g.addColorStop(1, 'rgb(14,22,44)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
   // The street map, when asked for: the ground round you, so a plane or a satellite can be placed by what it is over.
-  let mapShown = false;
-  if (state.filters.map && mapEnsure()) {
-    const wm = mapWarp(W, cx, cy, R, rot, sgn);
+  let mapShown = false, mapH = null;
+  if (state.filters.map && state.loc) {
+    mapH = window.FarGemsRadarMap.mapHeight(state.objs.filter((o) => o.kind === 'air').map((o) => ({ id: o.id, altKm: o.altKm != null ? o.altKm : (o.altFt || 0) * 0.0003048, el: o.el, range: o.range })), state.sel || state.shownId);
+  }
+  if (mapH && mapEnsure(mapH.km)) {
+    const wm = mapWarp(W, cx, cy, R, rot, sgn, mapH.km);
     if (wm) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip(); ctx.globalAlpha = 0.6; ctx.drawImage(wm, 0, 0, wm.width * MAP_STEP, wm.height * MAP_STEP); ctx.restore(); mapShown = true; }
   }
   ctx.strokeStyle = 'rgba(130,160,210,.55)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
@@ -405,7 +428,9 @@ function draw() {
   const fixed = []; // text already on the dial, which object names keep clear of
   if (mapShown) { // you are in the middle of the map; the map's licence asks for its credit to be shown
     ctx.save(); ctx.fillStyle = '#5ad1e6'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
-    ctx.font = '10px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = look.ring; haloText(window.FarGemsRadarMap.ATTRIBUTION, 6, W - 6); ctx.font = '11px system-ui';
+    ctx.font = '10px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = look.ring; haloText(window.FarGemsRadarMap.ATTRIBUTION, 6, W - 6);
+    // what the map is lined up for: that flight is right over its place, others are a little off
+    const fo = mapH.id && state.byId.get(mapH.id); ctx.textAlign = 'right'; haloText(fo ? 'Map set to ' + fo.name + "'s height" : 'Map set to ' + mapH.km + ' km up', W - 6, W - 6); ctx.textAlign = 'left'; ctx.font = '11px system-ui';
   }
   if (state.filters.grid) {
     haloText('30°', cx + 3, cy - (60 / 90) * R + 12); haloText('60°', cx + 3, cy - (30 / 90) * R + 12);
@@ -529,6 +554,11 @@ function draw() {
     if (o.kind !== 'air' || !F.air) continue;
     const p = P(o.az, o.el), q = P(o.az2, o.el2);
     const ang = Math.atan2(q.y - p.y, q.x - p.x);
+    if (window.FarGemsLogic.isHelicopter(o.ac)) { // a helicopter has its own icon (rotor and tail), upright when its direction is not known (many hover)
+      drawHeli(ctx, p.x, p.y, o.id === sel ? 12 : 9.5, o.course === false ? -Math.PI / 2 : ang, COL.air);
+      if (o.id === sel || state.objs.length < 60) label(o, p, 8, -6, 'rgba(255,180,84,.9)'); hit(o, p, 12);
+      continue;
+    }
     if (o.course === false) { // direction not known: a plain dot, not a plane pointing some way it is not going
       ctx.fillStyle = COL.air; ctx.beginPath(); ctx.arc(p.x, p.y, o.id === sel ? 5 : 4, 0, 7); ctx.fill();
       if (o.id === sel || state.objs.length < 60) label(o, p, 8, -6, 'rgba(255,180,84,.9)'); hit(o, p, 12);
@@ -822,6 +852,7 @@ function farDistanceHtml(km) {
 // Small icons for the nearby list: one per kind of object, drawn to match the radar (amber plane, cyan satellite diamond,
 // the Sun, a crescent Moon, coloured planets, grey stars). They are decoration only: the type is also written in words.
 const NEARBY_ICONS = {
+  heli: () => '<svg viewBox="-18 -18 36 36"><g fill="#ffb454" stroke="#ffb454"><ellipse cx="-1" cy="0" rx="7" ry="4.5" stroke="none"/><path d="M-7 0H-16M-16 -3.5V3.5" fill="none" stroke-width="2" stroke-linecap="round"/><circle cx="-1" cy="0" r="12" fill="none" stroke-width="1.6"/><path d="M-9 -8L7 8M-9 8L7 -8" fill="none" stroke-width="2" stroke-linecap="round"/></g></svg>',
   air: () => '<svg viewBox="-18 -18 36 36"><g transform="rotate(-45)"><path d="M 15 0 L 5 -2.5 L -4 -14 L -8 -14 L -3 -2.5 L -11 -2 L -14 -6 L -17 -6 L -15 0 L -17 6 L -14 6 L -11 2 L -3 2.5 L -8 14 L -4 14 L 5 2.5 Z" fill="#ffb454"/></g></svg>',
   sat: () => '<svg viewBox="-18 -18 36 36"><path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill="#5ad1e6"/><path d="M-16 0H-9M9 0H16" stroke="#5ad1e6" stroke-width="2.5" stroke-linecap="round"/></svg>',
   station: () => '<svg viewBox="-18 -18 36 36"><path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill="#fff"/><path d="M-16 -4V4M-12 -4V4M12 -4V4M16 -4V4M-9 0H9" stroke="#5ad1e6" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -1245,6 +1276,8 @@ function bindUI() {
   $('#zoomIn').onclick = () => { const c = centre(); zoomTo(1.5, c.x, c.y); };
   $('#zoomOut').onclick = () => { const c = centre(); zoomTo(1 / 1.5, c.x, c.y); };
   $('#zoomReset').onclick = resetView;
+  // The street map on or off, from right under the radar. It is the same choice as the Map layers list in Settings, and is remembered.
+  $('#mapBtn').onclick = () => { state.filters = L.toggleLayer(state.filters, 'map'); lsSet('fg.layers', state.filters); syncMapBtn(); state.dirty = true; };
   $('#legendBtn').onclick = () => { const d = $('#legend'); d.open = true; try { d.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch { /* the key is where it is */ } }; // the key is far down the page: open it and bring it into view
   // Pin and share buttons (the cards and rows are redrawn, so the clicks are caught one level up).
   document.addEventListener('click', (e) => {
@@ -1383,6 +1416,7 @@ function start() {
   state.arSymbols = L.parseArSymbols(storedValue('fg.arSymbols'));
   state.flightRangeKm = L.parseFlightRange(storedValue('fg.flightRange'));
   state.filters = L.loadLayers(storedValue('fg.layers'), reducedMotion());
+  syncMapBtn();
   state.pins = L.parsePins(storedValue('fg.pins'));
   state.arOffset = window.FarGemsAR ? window.FarGemsAR.parseOffset(storedValue('fg.arOffset')) : { h: 0, p: 0 };
   if (typeof satellite === 'undefined' || typeof Astronomy === 'undefined') {

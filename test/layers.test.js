@@ -66,3 +66,9 @@ test('sweepWedge wraps across north without negative or out-of-range angles', ()
     assert.ok(s.to >= 0 && s.to < 360, `to ${s.to}`);
   }
 });
+
+test('a street map saved as on is not restored: the map starts off on every visit', () => {
+  const L = require('../lib/logic.js');
+  assert.equal(L.loadLayers('{"map":true,"air":false}').map, false, 'map ignored from storage');
+  assert.equal(L.loadLayers('{"map":true,"air":false}').air, false, 'other layers are still restored');
+});

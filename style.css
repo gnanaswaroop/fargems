@@ -405,10 +405,12 @@ header .menu { margin: 0; }
 /* AR tools: take a picture, and line the overlay up with the real sky */
 .ar-tool { min-width: 64px; min-height: 40px; background: rgba(7, 11, 20, .75); }
 .ar-tool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.ar-alignbar { position: absolute; left: 10px; right: 68px; top: calc(44px + env(safe-area-inset-top)); margin: 0; background: rgba(7, 11, 20, .85); font-size: 13px; }
+/* The line-up panel sits in the bottom column, just above the Align and shutter buttons, so one thumb reaches all of it. */
+.ar-alignbar { margin: 0; background: rgba(7, 11, 20, .85); font-size: 13px; }
 .ar-alignbar[hidden] { display: none; }
 .ar-alignbar p { margin: 0 0 8px; }
 .ar-alignbar .acts { display: flex; gap: 8px; }
+.ar-alignbar .acts .btn { flex: 1 1 0; min-height: 48px; font-size: 15px; }
 .ar-canvas { touch-action: none; }
 body.ar-on .toast { z-index: 70; }
 
