@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const dir = path.join(ROOT, 'e2e', 'ios');
-const read = (f) => fs.readFileSync(f, 'utf8');
+// Line endings do not matter to these checks: a Windows checkout (CRLF) reads the same as the repo (LF).
+const read = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const files = fs.readdirSync(dir).filter((f) => /\.e2e\.js$/.test(f)).map((f) => path.join(dir, f));
 const helpers = read(path.join(dir, 'helpers.js'));
 const lines = (f) => read(f).split(/\r?\n/);

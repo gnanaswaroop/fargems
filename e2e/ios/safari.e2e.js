@@ -529,6 +529,7 @@ test('sky view: the radar controls sit under the radar and do not cover it', { s
 test('sky view: the nearby list has an icon and a type for each object, and its text can be selected', { skip }, async () => {
   const { page, context } = await iphone({ storage: SAVED });
   try {
+    await liveSky(page, context); // fixed flights, so the first rows do not depend on what is overhead when the test runs
     await page.goto(base + '/viewer.html');
     await page.tap('#tabNearby');
     await page.waitForSelector('.nearby-row');
@@ -536,8 +537,9 @@ test('sky view: the nearby list has an icon and a type for each object, and its 
     assert.ok(rows.length > 3, 'there are objects to list');
     for (const r of rows) { assert.ok(r.svg, `${r.name} has an icon`); assert.ok(r.tag, `${r.name} has a type`); assert.equal(r.select, 'text', `${r.name}: selectable`); }
     assert.ok(rows.some((r) => r.type === 'planet') || rows.some((r) => r.type === 'moon' || r.type === 'sun'), 'the Sun, Moon or planets are in the list with their own icons');
-    // tapping a row still opens the object on the radar
-    await page.tap('.nearby-row');
+    // tapping a row still opens the object on the radar. Tap its icon: the row's middle can hold the Wikipedia link, which depends on the sky
+    // at the time, and a tap on that link opens Wikipedia instead of the object.
+    await page.tap('.nearby-row .ico');
     assert.equal(await page.evaluate(() => document.querySelector('#tabRadar').getAttribute('aria-selected')), 'true');
   } finally { await context.close(); }
 });
