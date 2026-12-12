@@ -40,7 +40,7 @@ test('update: the pages load the check, the deploy writes the build id twice, an
   const sw = read('sw.js');
   assert.match(sw, /endsWith\('\/version\.json'\)\) return;/, 'version.json is never cached or served from the cache');
   assert.match(sw, /'update\.js'/);
-  assert.match(sw, /VERSION = 'fargems-v3'/, 'a new service worker version so existing installs refresh');
+  assert.match(sw, /VERSION = 'fargems-v4'/, 'a new service worker version so existing installs refresh');
   assert.match(read('config.js'), /aircraftProxy: ''/, 'no build id locally, so no nagging in development');
 });
 

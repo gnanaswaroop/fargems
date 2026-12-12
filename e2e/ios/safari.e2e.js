@@ -21,6 +21,7 @@ const skip = playwright ? false : 'Playwright is not installed (run: cd e2e/ios 
 
 const ROOT = path.join(__dirname, '..', '..');
 const D = require('../../lib/declination.js');
+const { stampHtml } = require('../../scripts/stamp.js');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
 let server, base, browser;
@@ -35,6 +36,8 @@ test.before(async () => {
     const file = path.join(ROOT, rel);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    // a page asked for with ?stamp=1 gets the same ?v=<build> addresses on its scripts as a deployed page (scripts/stamp.js)
+    if (file.endsWith('.html') && new URL(req.url, 'http://x').searchParams.has('stamp')) return res.end(stampHtml(fs.readFileSync(file, 'utf8'), 'e2e-build'));
     fs.createReadStream(file).pipe(res);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -2450,5 +2453,20 @@ test('camera view: the stars you see on the radar are drawn in the camera view t
     await page.evaluate(() => { __fg.state.filters.star = false; __fg.state.dirty = true; window.__starDots = 0; });
     await sleep(600);
     assert.equal(await page.evaluate(() => window.__starDots), 0, 'no stars once the Stars layer is off');
+  } finally { await context.close(); }
+});
+
+test('performance: on a repeat visit the app files come from the saved copy with no trip to the server', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED, serviceWorkers: 'allow' });
+  try {
+    await page.goto(base + '/viewer.html?fgtest=1&stamp=1');
+    await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 20000 }).catch(() => {});
+    // the first reload under the service worker saves the build-addressed files; the one after is the repeat visit
+    await page.reload(); await page.waitForFunction(() => window.__fg, null, { timeout: 20000 });
+    await page.reload(); await page.waitForFunction(() => window.__fg && navigator.serviceWorker.controller, null, { timeout: 20000 });
+    const seen = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\/(app|ar-view|lib\/logic)\.js\?v=/.test(e.name)).map((e) => ({ n: e.name.split('/').pop().split('?')[0], bytes: e.transferSize })));
+    assert.ok(seen.length >= 3, 'the build-addressed files were loaded: ' + JSON.stringify(seen));
+    assert.ok(seen.every((f) => f.bytes === 0), 'every one came from the saved copy, with no bytes from the server: ' + JSON.stringify(seen));
+    assert.equal(await page.evaluate(async () => (await caches.keys()).filter((k) => k === 'fargems-v4').length), 1, 'the current cache is in use');
   } finally { await context.close(); }
 });
