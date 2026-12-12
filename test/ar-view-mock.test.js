@@ -42,7 +42,7 @@ test('open starts the back camera without audio, shows the overlay and starts dr
   assert.equal(e.root.hidden, false);
   assert.ok(e.classes.has('ar-on'));
   assert.equal(e.g.lastConstraints.audio, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(e.g.lastConstraints.video)), { facingMode: { ideal: 'environment' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(e.g.lastConstraints.video)), { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } });
   assert.ok(e.video.srcObject, 'the stream is attached to the video');
   assert.ok(e.frames() >= 1);
 });

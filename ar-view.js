@@ -30,7 +30,8 @@
         const e = new Error('camera not supported'); e.code = 'unsupported'; throw e;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        // 720p is asked for as an ideal, not a must: a phone starts its camera sooner at this size, and a camera that cannot do it still opens.
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       } catch (err) {
         const e = new Error(String(err && err.message || err));
         e.code = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? 'denied' : 'failed';

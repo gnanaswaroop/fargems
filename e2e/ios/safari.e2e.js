@@ -2470,3 +2470,20 @@ test('performance: on a repeat visit the app files come from the saved copy with
     assert.equal(await page.evaluate(async () => (await caches.keys()).filter((k) => k === 'fargems-v4').length), 1, 'the current cache is in use');
   } finally { await context.close(); }
 });
+
+test('performance: the camera view asks the phone for the back camera at 720p, as an ideal, and opens with the picture', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    await page.goto(base + '/viewer.html?fgtest=1');
+    await fakeCamera(page); // records what the camera is asked for
+    await page.tap('#arBtn');
+    await page.waitForFunction(() => !document.querySelector('#ar').hidden, null, { timeout: 15000 });
+    const asked = await page.evaluate(() => window.__gum || []);
+    assert.equal(asked.length, 1, 'the camera was asked once: ' + JSON.stringify(asked));
+    const v = asked[0].video;
+    assert.deepEqual(v.facingMode, { ideal: 'environment' }, 'the back camera');
+    assert.deepEqual(v.width, { ideal: 1280 }, '720p width as an ideal');
+    assert.deepEqual(v.height, { ideal: 720 }, '720p height as an ideal');
+    assert.equal(asked[0].audio, false, 'no microphone');
+  } finally { await context.close(); }
+});
