@@ -2487,3 +2487,39 @@ test('performance: the camera view asks the phone for the back camera at 720p, a
     assert.equal(asked[0].audio, false, 'no microphone');
   } finally { await context.close(); }
 });
+
+test('stars: each named star has its distance from you, in the Nearby list and in the camera view', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    // record the words the camera view draws, so the star's line can be checked
+    await page.addInitScript(() => {
+      window.__drawn = [];
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (/^About /.test(String(t))) window.__drawn.push(String(t)); return orig.call(this, t, ...a); };
+    });
+    await liveSky(page, context);
+    await page.waitForFunction(() => __fg.state.objs.some((o) => o.id === 'star:Sirius'), null, { timeout: 20000 });
+    const d = await page.evaluate(() => __fg.state.objs.find((o) => o.id === 'star:Sirius').distKm);
+    const ly = d / 9.4607e12;
+    assert.ok(Math.abs(ly - 8.6) < 0.05, 'Sirius is 8.6 light years away: ' + ly);
+    // the Nearby list: put Sirius above the horizon and draw the list, so its row shows the distance
+    await page.evaluate(() => { const s = __fg.state.objs.find((o) => o.id === 'star:Sirius'); s.el = 5; s.az = 150; __fg.renderNearby(); });
+    await page.waitForFunction(() => /Sirius/.test(document.querySelector('#nearbyList').textContent), null, { timeout: 15000 });
+    const row = await page.evaluate(() => { const li = [...document.querySelectorAll('#nearbyList li')].find((x) => /Sirius/.test(x.textContent)); return li ? li.textContent : ''; });
+    assert.ok(!/distance unknown/.test(row), 'the Sirius row gives a distance: ' + row.slice(0, 120));
+    // the camera view: pick Sirius (held high so it is in view) and wait for its line about distance
+    await page.evaluate(() => { const s = __fg.state.objs.find((o) => o.id === 'star:Sirius'); s.el = 5; s.az = 150; __fg.state.sel = 'star:Sirius'; __fg.state.dirty = true; });
+    await page.evaluate(() => { __fg.state.declination = 0; __fg.state.ori.declination = 0; __fg.state.arOffset = { h: 0, p: 0 }; });
+    await openArWithRetry(page);
+    // upright, facing Sirius (the same way the camera tests face a flight)
+    for (let i = 0; i < 40; i++) { await page.evaluate((h) => { const e = new Event('deviceorientation'); e.webkitCompassHeading = h; e.alpha = 0; e.beta = 90; e.gamma = 0; e.absolute = false; window.dispatchEvent(e); }, 150); await sleep(20); }
+    const t0 = Date.now(); let said = [];
+    while (Date.now() - t0 < 12000) {
+      await page.evaluate(() => { const s = __fg.state.objs.find((o) => o.id === 'star:Sirius'); if (s) { s.el = 5; s.az = 150; } __fg.state.sel = 'star:Sirius'; });
+      said = await page.evaluate(() => window.__drawn.slice());
+      if (said.length) break;
+      await sleep(200);
+    }
+    assert.ok(said.some((t) => /^About .+ away$/.test(t)), 'the camera view draws the distance of the picked star: ' + JSON.stringify(said));
+  } finally { await context.close(); }
+});
