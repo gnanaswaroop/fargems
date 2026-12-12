@@ -4,7 +4,7 @@
 // stick, a position worked out before the picture had settled, a click before the page was ready...). A new test that starts from
 // these inherits what was learned; one that reaches for the browser directly will probably learn it all again.
 //
-//   iphone({ storage, answer, quiet, device, desktopUA })   a fresh iPhone (or iPad) page with the motion permission and a camera of its own
+//   iphone({ storage, answer, quiet, device, desktopUA, serviceWorkers })   a fresh iPhone (or iPad) page with the motion permission and a camera of its own; serviceWorkers is 'block' (the default) or 'allow'
 //   linked(hash, setup, before)                             opens viewer.html?fgtest=1 with the sky libraries blocked and a sky set up
 //   openAr(page, sky, { still })                            opens the camera view facing east, with the camera and compass settled
 //   arShown(page)                                           waits for the camera view; when it does not show, says what the page was doing
@@ -58,9 +58,9 @@ function createHelpers({ playwright, getBrowser, getBase }) {
   // A fresh iPhone page. `answer` is what the iPhone motion prompt will say when the visitor is asked.
   // `quiet`: the browser already allows location for the site (so the page can fetch it without asking). By default the
   // browser reports "ask", like a first visit, even though the test browser will answer when asked.
-  async function iphone({ storage = {}, answer = 'granted', quiet = false, device = 'iPhone 14', desktopUA = false } = {}) {
+  async function iphone({ storage = {}, answer = 'granted', quiet = false, device = 'iPhone 14', desktopUA = false, serviceWorkers = 'block' } = {}) {
     const context = await getBrowser().newContext({
-      ...playwright.devices[device], ...(desktopUA ? { userAgent: DESKTOP_SAFARI_UA } : {}), serviceWorkers: 'block',
+      ...playwright.devices[device], ...(desktopUA ? { userAgent: DESKTOP_SAFARI_UA } : {}), serviceWorkers,
       geolocation: HITEC, permissions: ['geolocation'],
     });
     // The outside world is switched off: no request leaves for a host other than this machine and the CDN the sky libraries come from.
