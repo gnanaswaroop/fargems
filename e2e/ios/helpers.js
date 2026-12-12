@@ -130,7 +130,7 @@ function createHelpers({ playwright, getBrowser, getBase }) {
 
 
   // The same camera, put on the page itself again just before the AR button is tapped, in case the page's own start-up replaced it.
-  const fakeCamera = (page) => page.evaluate(() => { const fake = { getTracks: () => [{ stop() {} }] }; Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => fake }, configurable: true, writable: true }); });
+  const fakeCamera = (page) => page.evaluate(() => { const fake = { getTracks: () => [{ stop() {} }] }; Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async (c) => { (window.__gum = window.__gum || []).push(c); return fake; } }, configurable: true, writable: true }); });
 
   // Waits for the camera view to show; when it does not, the failure says what the page was doing.
   async function arShown(page, timeout = 15000) {
