@@ -36,6 +36,10 @@ const STARS = [
   ['Pollux', 116.33, 28.03], ['Fomalhaut', 344.41, -29.62], ['Deneb', 310.36, 45.28], ['Regulus', 152.09, 11.97],
   ['Polaris', 37.95, 89.26], ['Acrux', 186.65, -63.1], ['Alpha Centauri', 219.9, -60.83]
 ];
+// How far away the named stars are, in light years (rounded, from published parallax measurements). A star is so far that its distance
+// hardly changes from one place on Earth to another, so this is also the distance from you.
+const STAR_LY = { Sirius: 8.6, Canopus: 310, Arcturus: 37, Vega: 25, Capella: 43, Rigel: 860, Procyon: 11.5, Betelgeuse: 550, Altair: 16.7, Aldebaran: 65, Antares: 550, Spica: 250, Pollux: 34, Fomalhaut: 25, Deneb: 2600, Regulus: 79, Polaris: 433, Acrux: 320, 'Alpha Centauri': 4.37 };
+const LY_KM = 9.4607e12;
 const TLE_GROUPS = ['stations', 'visual'];
 
 /* ---------- state ---------- */
@@ -243,7 +247,7 @@ function computeSky(now) {
   }
   for (const [name, ra, dec] of STARS) {
     const h = Astronomy.Horizon(now, ao, ra / 15, dec, 'normal');
-    objs.push({ id: 'star:' + name, kind: 'star', name, az: h.azimuth, el: h.altitude, distKm: null }); // distance to stars is not known here
+    objs.push({ id: 'star:' + name, kind: 'star', name, az: h.azimuth, el: h.altitude, distKm: STAR_LY[name] ? STAR_LY[name] * LY_KM : null });
   }
   state.showerView = showerView(SHOWERS, now);
   for (const sh of state.showerView) {
