@@ -2525,3 +2525,60 @@ test('stars: each named star has its distance from you, in the Nearby list and i
     assert.ok(said.some((t) => /^About .+ away$/.test(t)), 'the camera view draws the distance of the picked star: ' + JSON.stringify(said));
   } finally { await context.close(); }
 });
+
+test('camera picture: a quick start opens at 720p and steps up to the larger picture on a snap, once', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    await page.goto(base + '/viewer.html?fgtest=1');
+    await fakeCamera(page);
+    await page.tap('#arBtn');
+    await arShown(page);
+    const asked = await page.evaluate(() => window.__gum || []);
+    assert.deepEqual(asked[0].video.width, { ideal: 1280 }, 'the quick start asks for 720p');
+    assert.equal(await page.evaluate(() => (window.__applied || []).length), 0, 'no step-up until a picture is needed');
+    await page.tap('#arShot');
+    await page.waitForFunction(() => (window.__applied || []).length >= 1, null, { timeout: 15000 });
+    const applied = await page.evaluate(() => window.__applied);
+    assert.deepEqual(applied[0], { width: { ideal: 3840 }, height: { ideal: 2160 } }, 'the snap steps up to the larger picture');
+    await page.tap('#arShot');
+    // a second snap must not step up again: a bounded wait that reports 'stayed' when nothing more is asked for
+    const again = await page.waitForFunction(() => window.__applied.length > 1, null, { timeout: 2000 }).then(() => 'stepped again', (e) => (e.name === 'TimeoutError' ? 'stayed' : Promise.reject(e)));
+    assert.equal(again, 'stayed', 'stepped up once');
+  } finally { await context.close(); }
+});
+
+test('camera picture: full size from the start asks for the largest picture and does not step up', { skip }, async () => {
+  const { page, context } = await iphone({ storage: { ...SAVED, 'fg.camRes': 'full' } });
+  try {
+    await page.goto(base + '/viewer.html?fgtest=1');
+    await fakeCamera(page);
+    await page.tap('#arBtn');
+    await arShown(page);
+    const asked = await page.evaluate(() => window.__gum || []);
+    assert.deepEqual(asked[0].video.width, { ideal: 3840 }, 'full size asks for the largest picture');
+    await page.tap('#arShot');
+    const stepped = await page.waitForFunction(() => (window.__applied || []).length > 0, null, { timeout: 2000 }).then(() => 'stepped', (e) => (e.name === 'TimeoutError' ? 'stayed' : Promise.reject(e)));
+    assert.equal(stepped, 'stayed', 'nothing to step up to: it started at full size');
+  } finally { await context.close(); }
+});
+
+test('camera picture: the setting in Settings is saved and still there after a reload', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    await page.goto(base + '/settings.html');
+    assert.equal(await page.inputValue('#camResSelect'), 'quick', 'quick start is the default');
+    await page.selectOption('#camResSelect', 'full');
+    await page.reload();
+    await page.waitForSelector('#camResSelect');
+    assert.equal(await page.inputValue('#camResSelect'), 'full', 'the choice is kept');
+  } finally { await context.close(); }
+});
+
+test('settings: the most used cards come first (map layers, display, location, calibrate, compass, pass it on)', { skip }, async () => {
+  const { page, context } = await iphone({ storage: SAVED });
+  try {
+    await page.goto(base + '/settings.html');
+    const order = await page.$$eval('main > section', (els) => els.map((e) => e.getAttribute('aria-labelledby')));
+    assert.deepEqual(order, ['layersTitle', 'displayTitle', 'locTitle', 'calTitle', 'compassTitle', 'shareTitle']);
+  } finally { await context.close(); }
+});

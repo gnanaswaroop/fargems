@@ -23,43 +23,25 @@
   <h1>Settings</h1>
   <p id="settingsMsg" class="muted small" role="status"></p>
 
-  <section class="card" aria-labelledby="locTitle">
-    <h2 id="locTitle">Location</h2>
-    <p>Current: <span id="settingsLoc">Not set</span></p>
-    <button id="geoBtn" class="btn primary wide" type="button">Use my location</button>
-    <form id="manualForm">
-      <label for="manualLoc">…or enter latitude, longitude</label>
-      <div class="row-inline">
-        <input id="manualLoc" inputmode="decimal" autocomplete="off" placeholder="e.g. 22.57, 88.36">
-        <button class="btn" type="submit">Set</button>
-      </div>
-    </form>
-    <button id="sampleBtn" class="link" type="button">Use a sample location</button>
-  </section>
-
-  <section class="card" aria-labelledby="compassTitle">
-    <h2 id="compassTitle">Compass</h2>
-    <p>Points the sky map the way you face. Only iPhone and iPad ask for permission; other devices don't need it.</p>
-    <p>Status: <span id="compassState">Not asked yet</span></p>
-    <button id="compassBtn" class="btn wide" type="button">Allow compass</button>
-  </section>
-
-  <section class="card" aria-labelledby="calTitle">
-    <h2 id="calTitle">Calibrate</h2>
-    <p>Phone compasses are often a few degrees off. If the Sun or Moon in the camera view is not where the real one is, line it up: aim the cross at the Sun, Moon or a bright planet and tap Snap. Never stare at the Sun through the camera.</p>
-    <p>Correction now: <span id="calState">None</span></p>
-    <a id="calBtn" class="btn wide primary" href="viewer.html?calibrate=1">Calibrate with the camera</a>
-    <button id="calReset" class="btn wide" type="button">Reset the correction</button>
+  <section class="card layers" aria-labelledby="layersTitle">
+    <h2 id="layersTitle">Map layers</h2>
+    <p class="muted small">Turn map layers on or off. The radar sweep turns clockwise, like a radar screen. The street map fetches map pictures for the area round you from a map service (which sees roughly where you are), so it is off until you turn it on.</p>
+    <div id="layerList" class="layer-list"></div>
   </section>
 
   <section class="card" aria-labelledby="displayTitle">
     <h2 id="displayTitle">Display</h2>
     <div class="settings-list">
-    <label class="setting"><span class="s-text"><b>Show east on the right</b><small>Like a map. Turn off for a sky chart seen from below.</small></span><input id="flipToggle" type="checkbox" role="switch"></label>
     <label class="setting"><span class="s-text"><b>Only flights I can see</b><small>At least 5° above the horizon, within the distance below.</small></span><input id="visOnlyToggle" type="checkbox" role="switch"></label>
+    <label class="setting" for="flightRange"><span class="s-text"><b>Farthest flight to show</b><small id="flightRangeHelp">Measured along the ground from you, so a jet overhead counts as 0 km. Starts at 25 km, up to 100 km.</small></span><span class="s-ctl"><input id="flightRange" type="number" inputmode="numeric" min="1" max="100" step="1" aria-describedby="flightRangeHelp"> km</span></label>
     <label class="setting"><span class="s-text"><b>Open the camera view by itself</b><small>When I raise my phone.</small></span><input id="autoArToggle" type="checkbox" role="switch"></label>
     <label class="setting"><span class="s-text"><b>Show virtual objects in the AR view</b><small>Turn off to see only the real objects. The circle and details stay.</small></span><input id="arSymbolsToggle" type="checkbox" role="switch"></label>
-    <label class="setting" for="flightRange"><span class="s-text"><b>Farthest flight to show</b><small id="flightRangeHelp">Measured along the ground from you, so a jet overhead counts as 0 km. Starts at 25 km, up to 100 km.</small></span><span class="s-ctl"><input id="flightRange" type="number" inputmode="numeric" min="1" max="100" step="1" aria-describedby="flightRangeHelp"> km</span></label>
+    <label class="setting"><span class="s-text"><b>Camera picture</b><small>Quick start opens at 720p, then takes a sharper picture when you snap or capture. Full size starts at the largest picture, and may take a moment longer to open.</small></span>
+      <select id="camResSelect" aria-label="Camera picture">
+        <option value="quick">Quick start (720p, sharper when needed)</option>
+        <option value="full">Full size from the start</option>
+      </select>
+    </label>
     <label class="setting"><span class="s-text"><b>Distance and speed</b></span>
       <select id="unitsSelect" aria-label="Distance and speed units">
         <option value="metric">Metric (km, km/h)</option>
@@ -80,7 +62,37 @@
         <option value="F">°F</option>
       </select>
     </label>
+    <label class="setting"><span class="s-text"><b>Show east on the right</b><small>Like a map. Turn off for a sky chart seen from below.</small></span><input id="flipToggle" type="checkbox" role="switch"></label>
     </div>
+  </section>
+
+  <section class="card" aria-labelledby="locTitle">
+    <h2 id="locTitle">Location</h2>
+    <p>Current: <span id="settingsLoc">Not set</span></p>
+    <button id="geoBtn" class="btn primary wide" type="button">Use my location</button>
+    <form id="manualForm">
+      <label for="manualLoc">…or enter latitude, longitude</label>
+      <div class="row-inline">
+        <input id="manualLoc" inputmode="decimal" autocomplete="off" placeholder="e.g. 22.57, 88.36">
+        <button class="btn" type="submit">Set</button>
+      </div>
+    </form>
+    <button id="sampleBtn" class="link" type="button">Use a sample location</button>
+  </section>
+
+  <section class="card" aria-labelledby="calTitle">
+    <h2 id="calTitle">Calibrate</h2>
+    <p>Phone compasses are often a few degrees off. If the Sun or Moon in the camera view is not where the real one is, line it up: aim the cross at the Sun, Moon or a bright planet and tap Snap. Never stare at the Sun through the camera.</p>
+    <p>Correction now: <span id="calState">None</span></p>
+    <a id="calBtn" class="btn wide primary" href="viewer.html?calibrate=1">Calibrate with the camera</a>
+    <button id="calReset" class="btn wide" type="button">Reset the correction</button>
+  </section>
+
+  <section class="card" aria-labelledby="compassTitle">
+    <h2 id="compassTitle">Compass</h2>
+    <p>Points the sky map the way you face. Only iPhone and iPad ask for permission; other devices don't need it.</p>
+    <p>Status: <span id="compassState">Not asked yet</span></p>
+    <button id="compassBtn" class="btn wide" type="button">Allow compass</button>
   </section>
 
   <section class="card" aria-labelledby="shareTitle">
@@ -88,13 +100,6 @@
     <p class="muted small">Know someone who looks up? One tap sends them the line and the link, in WhatsApp, X, Messages or any other app.</p>
     <button id="shareApp" class="btn wide" type="button">Tell a friend</button>
   </section>
-
-  <section class="card layers" aria-labelledby="layersTitle">
-    <h2 id="layersTitle">Map layers</h2>
-    <p class="muted small">Turn map layers on or off. The radar sweep turns clockwise, like a radar screen. The street map fetches map pictures for the area round you from a map service (which sees roughly where you are), so it is off until you turn it on.</p>
-    <div id="layerList" class="layer-list"></div>
-  </section>
-
   <footer class="muted small">
     Data: adsb.lol, adsb.fi, OpenSky, CelesTrak, Open-Meteo. Calculations run in your browser.
     Location and compass stay on your device.

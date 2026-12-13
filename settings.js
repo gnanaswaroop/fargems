@@ -76,6 +76,8 @@
   // Ticked means the virtual objects are shown in the AR view (the usual); the saved value is 1 for shown and 0 for hidden.
   $('#arSymbolsToggle').checked = L.parseArSymbols(storage.getItem('fg.arSymbols'));
   $('#arSymbolsToggle').addEventListener('change', (e) => storage.setItem('fg.arSymbols', e.target.checked ? '1' : '0'));
+  $('#camResSelect').value = L.parseCamRes(storage.getItem('fg.camRes'));
+  $('#camResSelect').addEventListener('change', (e) => storage.setItem('fg.camRes', L.parseCamRes(e.target.value)));
   // Farthest flight to show (km). The saved value is the cleaned-up number, so the box always shows what is used.
   $('#flightRange').value = L.parseFlightRange(storage.getItem('fg.flightRange'));
   $('#flightRange').addEventListener('change', (e) => {

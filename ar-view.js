@@ -13,6 +13,7 @@
  *   getPath()        -> { pts: [{ az, el, hr? }], kind } the path of the selected object, or null (optional)
  *   getLatitude()    -> the visitor's latitude, to turn the Moon's face the way it is turned in the sky (optional)
  *   getSymbols()     -> false when the visitor turned the drawn symbols off (optional; default on)
+ *   getCamRes()      -> 'quick' (720p, larger when a picture is taken) or 'full' (largest from the start) (optional; default quick)
  *   getCalloutLines(ob) -> short lines of text for the bubble beside the picked object (optional; without it the full card is used)
  * Returns { open(), close(), isOpen(), capture(), setAligning(on), isAligning() }. open() rejects with an Error whose .code is 'unsupported', 'denied' or 'failed'. */
 (function (root) {
@@ -23,6 +24,8 @@
   function create(o) {
     let isOpen = false, stream = null, raf = 0, heading = null, items = [], aligning = false, lastCam = null, lastFocal = 1000, topInset = 0, selTrack = { id: null, t0: 0 }, cardOpen = false, calloutBox = null, cardShown = null, aimSt = { id: null, since: 0, done: false }, aimProgress = 0;
     const ctx = o.canvas.getContext('2d');
+    // The camera picture chosen in settings, and whether a quick start has already stepped up to the larger picture.
+    let camRes = 'quick', stepped = false;
     const FONT_SYMBOLS = '"Segoe UI Symbol","Noto Sans Symbols2","Apple Symbols","DejaVu Sans",sans-serif';
 
     async function openCamera() {
@@ -30,8 +33,9 @@
         const e = new Error('camera not supported'); e.code = 'unsupported'; throw e;
       }
       try {
-        // 720p is asked for as an ideal, not a must: a phone starts its camera sooner at this size, and a camera that cannot do it still opens.
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        // The size is asked for as an ideal, not a must: a camera that cannot do it still opens. Quick start is 720p.
+        camRes = o.getCamRes ? L.parseCamRes(o.getCamRes()) : 'quick'; stepped = false;
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, ...L.cameraSize(camRes) }, audio: false });
       } catch (err) {
         const e = new Error(String(err && err.message || err));
         e.code = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? 'denied' : 'failed';
@@ -39,6 +43,15 @@
       }
       o.video.srcObject = stream;
       try { await o.video.play(); } catch { /* autoplay can be blocked until the first frame, the muted video still shows */ }
+    }
+
+    // A quick start moves to the larger picture the first time a picture is needed (a snap or a capture). Best effort: a phone that refuses keeps its size.
+    function stepUp() {
+      if (!stream || camRes !== 'quick' || stepped || !stream.getVideoTracks) return;
+      const t = stream.getVideoTracks()[0];
+      if (!t || typeof t.applyConstraints !== 'function') return;
+      stepped = true;
+      t.applyConstraints(L.CAMERA_FULL).catch(() => { stepped = false; });
     }
 
     function stopCamera() {
@@ -313,6 +326,7 @@
     // One tap: the phone is aimed at the real Sun, Moon or a bright planet; the correction becomes the difference.
     // Returns { ok: true, name, off } or { ok: false, why: 'none' | 'far' }.
     function snap() {
+      stepUp();
       if (!lastCam || !o.onOffset) return { ok: false, why: 'none' };
       const t = AR.snapTarget(o.getObjects(), lastCam);
       if (!t) return { ok: false, why: 'none' };
@@ -324,6 +338,7 @@
 
     // The picture and the overlay as one image (PNG), the way they look on screen.
     function capture() {
+      stepUp();
       const cw = o.canvas.width, ch = o.canvas.height;
       const out = document.createElement('canvas'); out.width = cw; out.height = ch;
       const c = out.getContext('2d');
